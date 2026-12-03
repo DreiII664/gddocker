@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+
+if ! id -nG "$USER" | grep -qw "docker"; then
+    sudo -v
+    sudo usermod -aG docker "$USER"
+    # Reinicia o script inteiro dentro do contexto do grupo docker
+    exec sg docker "$0 $*"
+fi
+
+usage() {
+    echo "Uso: $0 <action>" >&2
+    exit 1
+}
+
+# Verifica quantidade de argumentos
+[[ $# -eq 1 ]] || usage
+
+#APK_NAME="$1"
+ACTION="$1"
+
+# Verifica dependências
+command -v adb >/dev/null 2>&1 || { echo "Erro: 'adb' não encontrado no PATH." >&2; exit 1; }
+command -v docker >/dev/null 2>&1 || { echo "Erro: 'docker' não encontrado no PATH." >&2; exit 1; }
+
+# Detecta dispositivo conectado via USB
+USB_DEVICE=$(adb devices | awk 'NR>1 && $2=="device" && $1 !~ /:/ {print $1; exit}')
+ADB_PORT=5555
+if [[ -z "$USB_DEVICE" ]]; then
+    echo "nenhum dispositivo Android conectado via USB." >&2
+fi
+
+# Obtém endereço IP do dispositivo
+DEVICE_IP=$(adb -s "$USB_DEVICE" shell ip route | awk '{for(i=1;i<=NF;i++) if($i=="src") {print $(i+1); exit}}' | tr -d '\r')
+
+if [[ -z "$DEVICE_IP" ]]; then
+    echo "Erro: não foi possível detectar o endereço IP do dispositivo." >&2
+else
+    echo "==> IP detectado: $DEVICE_IP"
+fi
+
+ADB_CONNECT="${DEVICE_IP}:${ADB_PORT}"
+export ADB_CONNECT
+
+is_tcp_connected() {
+    local devices
+    devices="$(adb devices)"
+    grep -qE "^${ADB_CONNECT//./\\.}[[:space:]]+device$" <<< "$devices"
+}
+
+if is_tcp_connected; then
+    echo "==> $ADB_CONNECT já está conectado via TCP, pulando 'adb tcpip'."
+else
+    if [[ -n "${DEVICE_IP:-}" ]]; then
+        echo "==> Habilitando adb via TCP na porta ${ADB_PORT}..."
+        adb -s "$USB_DEVICE" tcpip "$ADB_PORT"
+        echo "==> Conectando via TCP em $ADB_CONNECT..."
+        adb connect "$ADB_CONNECT"
+    else
+        echo "Aviso: DEVICE_IP não definido, pulando 'adb tcpip' e 'adb connect'." >&2
+    fi
+fi
+
+# Cria as pastas no host com o seu usuário (evita que o Docker as crie como root)
+mkdir -p bin/Android logs
+
+docker compose run --rm \
+  -e HOST_UID="$(id -u)" \
+  -e HOST_GID="$(id -g)" \
+  godot "${ACTION}"
+
