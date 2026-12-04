@@ -25,15 +25,19 @@ if not defined USB_DEVICE (
     goto :run
 )
 
-rem Obtem endereco IP do dispositivo
+rem Obtem endereco IP do dispositivo (interface Wi-Fi wlan0)
 set "DEVICE_IP="
-for /f "usebackq delims=" %%L in (`adb -s !USB_DEVICE! shell ip route`) do (
-    if not defined DEVICE_IP call :parse_route %%L
+for /f "usebackq tokens=1,2" %%A in (`adb -s !USB_DEVICE! shell ip -4 addr show wlan0`) do (
+    if "%%A"=="inet" if not defined DEVICE_IP (
+        for /f "delims=/" %%I in ("%%B") do set "DEVICE_IP=%%I"
+    )
 )
 
+rem Fallback: IP de origem da rota usada para sair para a rede
 if not defined DEVICE_IP (
-    echo Erro: nao foi possivel detectar o endereco IP do dispositivo. 1>&2
-    goto :run
+    for /f "usebackq delims=" %%L in (`adb -s !USB_DEVICE! shell ip route get 1.1.1.1`) do (
+        if not defined DEVICE_IP call :parse_route %%L
+    )
 )
 echo =^> IP detectado: !DEVICE_IP!
 
