@@ -80,7 +80,6 @@ It also handles Android export templates, APK installation, application startup,
 | `deploy` | Installs an existing APK on the connected Android device and starts the application. |
 | `export-release` | Prepares Android templates, imports resources, builds C# solutions, and exports a release APK. |
 | `shell` | Opens an interactive Bash shell inside the container. |
-| `publish` | Prepares Android templates and executes `./terminal-utils/publish.sh godot`. |
 
 ### Export Arguments
 
