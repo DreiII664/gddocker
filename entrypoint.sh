@@ -114,6 +114,78 @@ deploy_to_device() {
 
 # If a single argument containing spaces is received (e.g., "export-debug Quest"),
 # split it into multiple arguments based on spaces.
+
+gen_release_key() {
+  local env_file=".env"
+
+  # --- .env check: abort if missing (and create a template) ---
+  if [ ! -f "${env_file}" ]; then
+    echo ">> ERROR: ${env_file} not found in the project root." >&2
+    echo ">> Creating a template at ${env_file}..." >&2
+
+    cat > "${env_file}" <<'EOF'
+RELEASE_KEYSTORE_PASSWORD=password123
+RELEASE_KEY_ALIAS=releasekey
+RELEASE_KEY_DNAME=CN=my name,O=company,C=US
+RELEASE_KEY_VALIDITY=10000
+EOF
+    chmod 600 "${env_file}"
+
+    echo ">> Template created. Edit ${env_file} with your real values and run gen_release_key again." >&2
+    return 1
+  fi
+
+  local dir="secrets"
+  local keystore="${dir}/${1:-release.keystore}"
+  local key_alias="${RELEASE_KEY_ALIAS:-releasekey}"
+  local dname="${RELEASE_KEY_DNAME:-CN=Release,O=MyCompany,C=BR}"
+  local validity="${RELEASE_KEY_VALIDITY:-10000}"
+
+  mkdir -p "${dir}"
+
+  if [ -f "${keystore}" ]; then
+    echo ">> ${keystore} already exists. Refusing to overwrite it."
+    echo "   Delete it manually if you really want to generate a new one."
+    return 1
+  fi
+
+  # Password: environment variable or interactive prompt
+  local pass="${RELEASE_KEYSTORE_PASSWORD:-}"
+  if [ -z "${pass}" ]; then
+    if [ ! -t 0 ]; then
+      echo ">> No TTY available. Set RELEASE_KEYSTORE_PASSWORD." >&2
+      return 1
+    fi
+    local pass2=""
+    read -rsp "Keystore password (min. 6 chars): " pass; echo
+    read -rsp "Confirm password: " pass2; echo
+    if [ "${pass}" != "${pass2}" ]; then
+      echo ">> Passwords do not match." >&2
+      return 1
+    fi
+  fi
+
+  if [ "${#pass}" -lt 6 ]; then
+    echo ">> The password must have at least 6 characters." >&2
+    return 1
+  fi
+
+  echo ">> Generating release keystore at ${keystore}..."
+  KS_PASS="${pass}" keytool -genkeypair -v \
+    -keystore "${keystore}" \
+    -storetype PKCS12 \
+    -storepass:env KS_PASS \
+    -alias "${key_alias}" \
+    -keyalg RSA -keysize 2048 \
+    -validity "${validity}" \
+    -dname "${dname}"
+
+  chmod 600 "${keystore}"
+
+  echo ">> Done: ${keystore} (alias: ${key_alias})"
+  echo "   Keep a backup and add 'secrets/' to .gitignore."
+}
+
 if [ "$#" -eq 1 ]; then
   read -r -a _args <<< "$1"
   set -- "${_args[@]}"
@@ -150,6 +222,9 @@ case "${1:-help}" in
     ;;
   shell)
     bash || true
+    ;;
+    gen_release_key)
+    gen_release_key "${2:-}"
     ;;
   *)
     echo "Usage: import | build | export-debug [preset] [file] | export-release [preset] [file] | shell"

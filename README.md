@@ -20,8 +20,6 @@ services:
     environment:
       - ADB_CONNECT=${ADB_CONNECT:-}
       - GODOT_ANDROID_KEYSTORE_RELEASE_PATH=/project/secrets/release.keystore
-      - GODOT_ANDROID_KEYSTORE_RELEASE_USER=${KEYSTORE_USER}
-      - GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=${KEYSTORE_PASSWORD}
 
 volumes:
   gradle-cache:
@@ -108,7 +106,7 @@ It also handles Android export templates, APK installation, application startup,
 | `deploy` | Installs an existing APK on the connected Android device and starts the application. |
 | `export-release` | Prepares Android templates, imports resources, builds C# solutions, and exports a release APK. |
 | `shell` | Opens an interactive Bash shell inside the container. |
-| `publish` | Prepares Android templates and executes `./terminal-utils/publish.sh godot`. |
+| `gen_release_key` | Generate a release keystore inside the root (you must exclude from godot exports on the export configs) |
 
 ### Export Arguments
 
@@ -122,7 +120,7 @@ action export-release [preset] [filename]
 - **preset:** The Godot export preset name. Defaults to `Android`.
 - **filename:** The output APK filename.
 
-The docker image has it's own generated debug keystore file. When you publish your game you must use your own release keystore. Use `gen_release_key` action for this.
+The docker image has it's generated debug keystore file. When you publish your game you must use your own release keystore.
 
 
 Default output files:
