@@ -1,4 +1,12 @@
-cp ./gddocker/compose.yml ./docker-compose.yml
-docker compose build
-docker builder prune -a
-sudo groupadd docker
+#!/usr/bin/env bash
+set -euo pipefail
+
+GODOT_VERSION="$(tr -d '[:space:]' < version.txt)"
+
+if [ -z "${GODOT_VERSION}" ]; then
+    echo "Error: version.txt is empty." >&2
+    exit 1
+fi
+
+echo "==> building godot-android:${GODOT_VERSION}"
+docker build -t "godot-android:${GODOT_VERSION}" -f Dockerfile .

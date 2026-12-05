@@ -1,14 +1,42 @@
-# Setup
-Clone the repository into your godot project and make sure you already have the android export template installed inside your project and matching the godot version you are using.
+# Recommended setup
+- Clone the repository into your system.
 
-Edit `version.txt` to match the current version of godot you're using.
+- Edit `version.txt` to match the current version of godot you're using.
 
-Execute the following commands:
+- Run the setup script for your system.
+
+- Into any of your godot projects, create a `docker_compose.yml` and paste the content below and change `<godot_version>` to the version you put on version.txt before:
 ```
-chmod +x ./gddocker/action
+services:
+  godot:
+    image: godot-android:<godot_version>
+    privileged: true
+    volumes:
+      - .:/project
+      - gradle-cache:/root/.gradle
+      - nuget-cache:/root/.nuget
+      - /dev/bus/usb:/dev/bus/usb
+      - adb-keys:/root/.android
+    environment:
+      - ADB_CONNECT=${ADB_CONNECT:-}
+      - GODOT_ANDROID_KEYSTORE_RELEASE_PATH=/project/secrets/release.keystore
+      - GODOT_ANDROID_KEYSTORE_RELEASE_USER=${KEYSTORE_USER}
+      - GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=${KEYSTORE_PASSWORD}
 
-./gddocker/setup.sh
+volumes:
+  gradle-cache:
+    name: godot-gradle-cache
+  nuget-cache:
+    name: godot-nuget-cache
+  adb-keys:
+    name: godot-adb-keys
 ```
+
+Don't forget to copy the action script to the root of your godot project
+
+by copying the `docker_compose.yml` and `action` file for all projects using the same godot version, they will share the same docker container.
+
+Changing `version.txt` will create another image inside docker environment.
 
 # Docker Actions and Entrypoint
 
@@ -18,19 +46,19 @@ This project uses Docker to run Godot commands from an isolated environment with
 
 Two scripts are responsible for this workflow:
 
-- **`./gddocker/action`**: The main script executed from the host machine. It prepares the Android device connection and forwards the requested action to Docker.
+- **`action`**: The main script executed from the host machine. It prepares the Android device connection and forwards the requested action to Docker.
 - **`entrypoint.sh`**: The script executed inside the Docker container. It receives the requested action and runs the corresponding Godot commands.
 
 All commands should be executed from the project's root directory.
 
-## 2. Using `./gddocker/action`
+## 2. Using `action`
 
 The `action` script is the main interface for interacting with the Docker environment.
 
 ### Syntax
 
 ```bash
-./gddocker/action <action>
+action <action>
 ```
 
 The script performs the following steps:
@@ -49,19 +77,19 @@ The `ADB_CONNECT` environment variable is exported so that the container can use
 
 ```bash
 # Import project resources
-./gddocker/action import
+action import
 
 # Build C# solutions
-./gddocker/action build
+action build
 
 # Export a debug APK
-./gddocker/action export-debug
+action export-debug
 
 # Export a release APK
-./gddocker/action export-release
+action export-release
 
 # Open a shell inside the container
-./gddocker/action shell
+action shell
 ```
 
 ## 3. Entrypoint (`entrypoint.sh`)
@@ -87,14 +115,15 @@ It also handles Android export templates, APK installation, application startup,
 The `export-debug` and `export-release` actions accept two optional arguments:
 
 ```bash
-./gddocker/action export-debug [preset] [filename]
-./gddocker/action export-release [preset] [filename]
+action export-debug [preset] [filename]
+action export-release [preset] [filename]
 ```
 
 - **preset:** The Godot export preset name. Defaults to `Android`.
 - **filename:** The output APK filename.
 
-(The docker image has it's own generated debug keystore file. When you publish your game you must use your own release keystore.)
+The docker image has it's own generated debug keystore file. When you publish your game you must use your own release keystore. Use `gen_release_key` action for this.
+
 
 Default output files:
 
@@ -103,34 +132,34 @@ bin/Android/game-debug.apk
 bin/Android/game-release.apk
 ```
 
-Examples:
+Examples of actions:
 
 ```bash
 # Export using the default preset and filename
-./gddocker/action export-debug
+action export-debug
 
 # Export using a custom preset
-./gddocker/action export-debug Quest
+action export-debug Quest
 
 # Export using a custom preset and filename
-./gddocker/action export-debug Quest my-game.apk
+action export-debug Quest my-game.apk
 
 # Export a release APK with a custom filename
-./gddocker/action export-release Android production.apk
+action export-release Android production.apk
 ```
 
 ### Additional Environment Variables
 
 | Variable | Description |
 |---|---|
-| `ADB_CONNECT` | Android device IP and port used for ADB over TCP/IP. Automatically configured by `./gddocker/action`. |
+| `ADB_CONNECT` | Android device IP and port used for ADB over TCP/IP. Automatically configured by `action`. |
 | `NO_DEPLOY` | When set to `1`, prevents automatic APK installation after a debug export. |
 
 Example:
 
 ```bash
 # Export a debug APK without installing it
-NO_DEPLOY=1 ./gddocker/action export-debug
+NO_DEPLOY=1 action export-debug
 ```
 
 ## 4. Android Deployment and Logs
@@ -155,11 +184,11 @@ If no authorized Android device is available inside the container, deployment is
 
 ## 5. Important Notes
 
-- Always execute `./gddocker/action` from the project's root directory.
+- Always execute `action` from the project's root directory.
 - The `action` script must have execution permission:
 
 ```bash
-chmod +x ./gddocker/action
+chmod +x action
 ```
 
 - The `entrypoint.sh` script is executed automatically by Docker Compose when the `godot` service starts.
@@ -174,13 +203,15 @@ A typical development workflow looks like this:
 
 ```bash
 # Import project resources
-./gddocker/action import
+action import
 
 # Compile C# solutions
-./gddocker/action build
+action build
 
 # Export, install, launch, and monitor the debug APK
-./gddocker/action export-debug
+action "export-debug <preset>"
+
+action deploy
 ```
 
 This approach keeps Godot operations inside Docker while allowing Android device communication to be managed through the host system.

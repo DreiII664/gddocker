@@ -5,8 +5,8 @@ ARG GODOT_RELEASE=stable
 ARG ANDROID_CMDLINE_TOOLS=11076708
 ENV DEBIAN_FRONTEND=noninteractive
 
-# Versão do Godot vem de gddocker/version.txt (fonte única)
-COPY gddocker/version.txt /etc/godot-version.txt
+# Versão do Godot vem de version.txt (fonte única)
+COPY version.txt /etc/godot-version.txt
 
 # --- 1. Pacotes base: .NET 8, JDK 17 e libs que o Godot headless precisa ---
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -90,14 +90,14 @@ RUN mkdir -p /root/.android && keytool -genkeypair -v \
       -dname "CN=Android Debug,O=Android,C=US"
 
 # editor_settings: o nome final usa major.minor da versão do Godot (ex.: 4.7.2 -> 4.7)
-COPY gddocker/editor_settings-x.x.tres /tmp/editor_settings.tres
+COPY editor_settings-x.x.tres /tmp/editor_settings.tres
 RUN set -eu; \
     GODOT_VERSION="$(tr -d '[:space:]' < /etc/godot-version.txt)"; \
     GODOT_MAJMIN="$(printf '%s' "$GODOT_VERSION" | cut -d. -f1,2)"; \
     mkdir -p /root/.config/godot; \
     mv /tmp/editor_settings.tres "/root/.config/godot/editor_settings-${GODOT_MAJMIN}.tres"
 
-COPY gddocker/entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
 
 WORKDIR /project
