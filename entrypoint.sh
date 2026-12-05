@@ -2,14 +2,14 @@
 set -euo pipefail
 
 source /etc/godot-env
-# Devolve ao usuário do host tudo que o container criou como root.
+# Returns to the host user everything created by the container as root.
 fix_ownership() {
   if [ "$(id -u)" = "0" ] && [ -n "${HOST_UID:-}" ]; then
     find /project -xdev -user 0 \
       -exec chown -h "${HOST_UID}:${HOST_GID:-${HOST_UID}}" {} + 2>/dev/null || true
   fi
 }
-# EXIT cobre fim normal e erro (set -e); INT/TERM cobrem o CTRL+C do logcat.
+# EXIT covers normal completion and errors (set -e); INT/TERM cover CTRL+C for logcat.
 trap fix_ownership EXIT
 trap 'exit 130' INT TERM
 
@@ -17,7 +17,7 @@ TEMPLATES="/root/.local/share/godot/export_templates/${VERSION_STR}"
 
 setup_android_template() {
   if [ ! -d android/build ]; then
-    echo ">> Instalando template Gradle do Android..."
+    echo ">> Installing the Android Gradle template..."
     mkdir -p android/build
     unzip -q "${TEMPLATES}/android_source.zip" -d android/build
     echo "${VERSION_STR}" > android/.build_version
@@ -32,7 +32,7 @@ AAPT2="${ANDROID_HOME}/build-tools/${BUILD_TOOLS_VERSION}/aapt2"
 deploy_to_device() {
   local apk="$1"
 
-  # Opcional: adb por Wi-Fi
+  # Optional: adb over Wi-Fi
   if [ -n "${ADB_CONNECT:-}" ]; then
     adb connect "${ADB_CONNECT}" >/dev/null || true
   fi
@@ -41,9 +41,9 @@ deploy_to_device() {
   serial="$(adb devices | awk 'NR>1 && $2=="device" {print $1; exit}')"
 
   if [ -z "${serial}" ]; then
-    echo ">> Nenhum dispositivo adb autorizado. Pulando deploy."
+    echo ">> No authorized adb device. Skipping deploy."
     if adb devices | awk 'NR>1 && $2=="unauthorized"' | grep -q .; then
-      echo "   Dispositivo 'unauthorized': coloque o headset e aceite 'Permitir depuração USB'."
+      echo "   'unauthorized' device: put on the headset and accept 'Allow USB debugging'."
     fi
     return 0
   fi
@@ -51,10 +51,10 @@ deploy_to_device() {
   local pkg
   pkg="$("${AAPT2}" dump packagename "${apk}")"
 
-  echo ">> Instalando ${pkg} em ${serial}..."
+  echo ">> Installing ${pkg} on ${serial}..."
   adb -s "${serial}" install -r -d "${apk}"
 
-  echo ">> Iniciando..."
+  echo ">> Starting..."
 
   local component
   component="$(adb -s "${serial}" shell cmd package resolve-activity --brief "${pkg}" | tail -n 1 | tr -d '\r')"
@@ -66,8 +66,8 @@ deploy_to_device() {
   fi
 
   
-  # Aguarda o processo do jogo iniciar
-  echo ">> Aguardando processo do jogo..."
+  # Waits for the game process to start
+  echo ">> Waiting for the game process..."
 
   local pid=""
 
@@ -82,24 +82,24 @@ deploy_to_device() {
   done
 
   if [ -z "${pid}" ]; then
-    echo ">> Não foi possível localizar o processo do jogo."
-    echo ">> Verifique se o aplicativo iniciou corretamente."
-    echo ">> Últimos logs do Android:"
+    echo ">> Could not find the game process."
+    echo ">> Check that the application started correctly."
+    echo ">> Latest Android logs:"
     adb -s "${serial}" logcat -d -t 50 -v time
     return 1
   fi
 
   
-   echo ">> Processo encontrado: ${pid}"
+   echo ">> Process found: ${pid}"
 
-   # Cria a pasta de logs
+   # Creates the logs folder
    mkdir -p "logs"
 
-   # Nome do arquivo: ano-mes-dia-hora-minuto.log
+   # Filename: year-month-day-hour-minute.log
    local log_file="./logs/$(date '+%Y-%m-%d-%H-%M').log"
 
-   echo ">> Salvando logs em: ${log_file}"
-   echo ">> Acompanhando logs básicos do Godot (CTRL+C para encerrar)..."
+   echo ">> Saving logs to: ${log_file}"
+   echo ">> Following basic Godot logs (CTRL+C to stop)..."
 
    adb -s "${serial}" logcat -v brief \
      --pid="${pid}" \
@@ -112,8 +112,8 @@ deploy_to_device() {
 }
 #     | grep --line-buffered -E "Godot|godot|Mono|monodroid|System\\.|Exception|Error|ERROR|Warning|WARNING" \
 
-# Se receber um único argumento contendo espaços (ex.: "export-debug Quest"),
-# separa em vários argumentos com base nos espaços.
+# If a single argument containing spaces is received (e.g., "export-debug Quest"),
+# split it into multiple arguments based on spaces.
 if [ "$#" -eq 1 ]; then
   read -r -a _args <<< "$1"
   set -- "${_args[@]}"
@@ -124,7 +124,7 @@ case "${1:-help}" in
     godot --headless --import
     ;;
   build)
-    godot --headless --import || true     # primeira importação gera .godot/
+    godot --headless --import || true     # the first import generates .godot/
     godot --headless --build-solutions --quit
     ;;
   export-debug)
@@ -138,7 +138,7 @@ case "${1:-help}" in
       deploy_to_device "${out}"
     fi
     ;;
-  deploy)   # só instala um APK já exportado
+  deploy)   # only installs an already exported APK
     deploy_to_device "${APK_DIR}/${2:-game-debug.apk}"
     ;;
   export-release)
@@ -152,7 +152,7 @@ case "${1:-help}" in
     bash || true
     ;;
   *)
-    echo "Uso: import | build | export-debug [preset] [arquivo] | export-release [preset] [arquivo] | shell"
+    echo "Usage: import | build | export-debug [preset] [file] | export-release [preset] [file] | shell"
     ;;
 esac
 
